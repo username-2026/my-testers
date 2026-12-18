@@ -90,6 +90,15 @@
     "device": {"name": "Pixel 8, Android 15", "profile": "pixel_8", "android_api": 35, "font_scale": 1.0, "theme": "dark"}
   },
   {
+    "id": "jiwoo",
+    "platform": "android",
+    "profile": "Office worker, 31, reads Korean, uses a foldable and keeps switching between the folded and unfolded screen.",
+    "goal": "Do the main task on the wide unfolded screen and check that the layout uses the space and nothing breaks when it changes.",
+    "locale": "ko-KR",
+    "geo": [37.5665, 126.978],
+    "device": {"name": "Pixel Fold, Android 14", "profile": "pixel_fold", "android_api": 34, "font_scale": 1.0, "theme": "light"}
+  },
+  {
     "id": "clara",
     "platform": "ios",
     "profile": "Designer, 34, notices every misaligned pixel, refuses location access.",
