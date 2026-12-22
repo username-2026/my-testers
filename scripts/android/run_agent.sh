@@ -61,8 +61,37 @@ if [ -n "${NETWORK:-}" ]; then
   fi
 fi
 adb emu geo fix "${GEO#*,}" "${GEO%,*}" >/dev/null 2>&1   # longitude first
+# Why the app left the screen: device log, load samples and Android's own exit reasons.
+# Written outside results/ while the agent runs (it can read results/, and this must not change
+# what it does), then moved into results/<persona>/logs on exit, before the encryption.
+# Nothing of it goes to the public log.
+LOGS=$(mktemp -d); LOG_PIDS=""
+save_logs() {
+  touch "$LOGS/stop"
+  timeout 30 adb shell dumpsys activity exit-info "$APP_ID" > "$LOGS/exit-info.txt" 2>&1   # Android 11 and later
+  timeout 30 adb shell dumpsys dropbox --print > "$LOGS/dropbox.txt" 2>&1
+  timeout 30 adb logcat -b crash -d > "$LOGS/crash.txt" 2>&1
+  for pid in $LOG_PIDS; do pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; done
+  rm -f "$LOGS/stop"
+  mkdir -p "results/$PERSONA/logs"
+  gzip -c "$LOGS/logcat.txt" > "results/$PERSONA/logs/logcat.txt.gz" 2>/dev/null; rm -f "$LOGS/logcat.txt"
+  mv "$LOGS"/*.txt "results/$PERSONA/logs/" 2>/dev/null
+  return 0
+}
+trap save_logs EXIT
+adb logcat -G 16M >/dev/null 2>&1
+adb logcat -c
+# restarted when the stream breaks: the lines still in the buffer are then written twice
+( while [ ! -f "$LOGS/stop" ]; do adb logcat -b main,system,crash,events -v threadtime >> "$LOGS/logcat.txt" 2>/dev/null; sleep 1; done ) &
+LOG_PIDS="$LOG_PIDS $!"
+# every 5 s: phone time, load, free memory, pid of the app (empty: not running)
+( while [ ! -f "$LOGS/stop" ]; do
+    timeout 10 adb shell "echo \"\$(date '+%m-%d %H:%M:%S') load=\$(cut -d' ' -f1-3 /proc/loadavg) \$(grep MemAvailable /proc/meminfo | tr -s ' ') pid=\$(pidof $APP_ID)\"" >> "$LOGS/load.txt" 2>/dev/null
+    sleep 5
+  done ) &
+LOG_PIDS="$LOG_PIDS $!"
 adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-adb logcat -c; sleep 5
+sleep 5
 # map=changes: what changed since the kept map of this app, with no model. The robot maps the app
 # (scripts/android/crawl.py), scripts/map_diff.py compares it with traces/<app>/map.json, then the
 # kept traces of replay_traces, if any, replay once each below: a trace that still passes went
