@@ -90,6 +90,26 @@ LOG_PIDS="$LOG_PIDS $!"
     sleep 5
   done ) &
 LOG_PIDS="$LOG_PIDS $!"
+# On a new emulator, Google Play services sets itself up, then kills and restarts itself, about 1 to
+# 2.5 minutes after the boot. Android then also kills an app that uses its font provider (any app with
+# a WebView does): the tester saw the app leave to the launcher. So the app starts after that restart.
+# Some phones never do it: then the wait ends after 210 s.
+play_pid() { timeout 10 adb shell pidof com.google.android.gms.persistent 2>/dev/null | tr -d '\r'; }
+wait_for_play_services() {
+  local start=$SECONDS first="" last="" now quiet=$SECONDS
+  while [ $((SECONDS - start)) -lt 210 ]; do
+    now=$(play_pid)
+    [ -z "$first" ] && [ -n "$now" ] && first=$now && last=$now
+    if [ -n "$now" ] && [ "$now" != "$last" ]; then last=$now; quiet=$SECONDS; fi
+    # restarted once, and the new process has been there for 20 s
+    if [ -n "$last" ] && [ "$last" != "$first" ] && [ "$now" = "$last" ] && [ $((SECONDS - quiet)) -ge 20 ]; then
+      echo "Google Play services restarted, the app starts now ($((SECONDS - start)) s of waiting)"; return 0
+    fi
+    sleep 3
+  done
+  echo "Google Play services did not restart in $((SECONDS - start)) s, the app starts now"
+}
+wait_for_play_services
 adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 5
 # map=changes: what changed since the kept map of this app, with no model. The robot maps the app
